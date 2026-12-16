@@ -1,4 +1,6 @@
-<h1 align="center">No Filter</h1>
+<p align="center">
+  <img src=".github/nofilter-header.svg" alt="No Filter" width="100%">
+</p>
 
 <p align="center">
   <b>Takes GTA VI's screen filters off.</b><br>
@@ -21,11 +23,6 @@ those effects at their neutral values every frame, so you see the game's
 picture without them. It's a single Luau script for
 [VISE](https://github.com/letilav0/VISE), and each effect has its own
 setting at the top of the file: off, the game's, or anything in between.
-
-<p align="center">
-  <img src=".github/compare.webp" width="820" alt="The same street with No Filter (top) and with the game's own filters (bottom)"><br>
-  <sub><b>Top:</b> with No Filter. <b>Bottom:</b> the game's own look, with the vignette and the yellow-green tint.</sub>
-</p>
 
 ## Install
 
