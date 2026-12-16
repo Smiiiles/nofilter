@@ -1,7 +1,9 @@
 -- No Filter: takes the game's screen filters off. The vignette (the dark
 -- edges and the darker top of the screen) and the colour filter (the warm
 -- yellow/green tint over the picture) are off by default; film grain and lens
--- effects can go too. Each setting below is one filter.
+-- effects can go too. Each setting below is one filter: off, the game's, or
+-- a number for part of it. The compare key (U) shows the game's own filters
+-- until you press it again.
 --
 -- How (game version 1.0.2.1): these filters are timecycle values. Every frame
 -- the game takes them from the weather and then applies its timecycle
@@ -9,7 +11,11 @@
 -- script's own, after the game's modifiers, every frame, until the script
 -- clears it. This script holds each filter you switch off at its neutral
 -- value and gives it back to the game when you switch it on again: change a
--- setting and save the file, and VISE reloads it at once.
+-- setting and save the file, and VISE reloads it at once. A filter at part
+-- strength is held between the two: every tick the script reads the game's
+-- own value (VISE gives it while the override is held) and holds
+-- neutral + strength x (game - neutral), so it follows the weather and the
+-- game's effects.
 --
 -- Needs a VISE with the timecycle natives (newer than v0.3.2). Without them,
 -- one log line says so and the script does nothing.
@@ -19,6 +25,9 @@
 -- differ from the held ones. Every five minutes, the game's own values again.
 
 -- Settings: change a value and save the file; VISE reloads the script.
+-- Each filter takes true (off), false (the game's), or a number from 0 to 1
+-- for how much of the game's filter to keep: 0.5 keeps half, 0 is off, 1 is
+-- the game's.
 local SETTINGS = {
 	-- The dark edges and the darker top of the screen: the game's screen
 	-- gradient and its vignette.
@@ -38,6 +47,10 @@ local SETTINGS = {
 	-- fringes at the edges (chromatic aberration) and lens distortion.
 	-- true: off. false: the game's lens effects.
 	lens_effects = false,
+
+	-- A keyboard key that shows the game's own filters, to compare; press it
+	-- again to have your settings back. "" for none.
+	compare_key = "U",
 }
 
 local LOG = "nofilter: "
@@ -46,6 +59,7 @@ local CLEAR = "VISE::_CLEAR_TIMECYCLE_VAR_OVERRIDE"
 local GET = "VISE::_GET_TIMECYCLE_VAR"
 local REASSERT_S = 2 -- how often the overrides are set again (a reload's cleanup may clear them)
 local REPORT_S = 300 -- how often the game's own values are logged
+local FOLLOW_S = 0.1 -- how often a part-strength filter follows the game's value
 local PER_LINE = 4 -- values per log line (vise.log cuts long lines)
 
 -- Each setting and the timecycle values it holds, by their names in the
@@ -111,14 +125,28 @@ local function call(name: string, sig: string, ...: any): (boolean, any)
 	return true, a
 end
 
-local function setting(name: string, default: boolean): boolean
+-- How much of the game's filter to keep: 0 = off, 1 = the game's.
+local function setting(name: string, default: boolean): number
 	local v = (SETTINGS :: any)[name]
 	if type(v) == "boolean" then
-		return v
+		return if v then 0 else 1
+	elseif type(v) == "number" and v == v then
+		return math.clamp(v, 0, 1)
 	end
-	log("setting " .. name .. " should be true or false: using " .. tostring(default))
-	return default
+	log("setting " .. name .. " should be true, false or a number from 0 to 1: using " .. tostring(default))
+	return if default then 0 else 1
 end
+
+local COMPARE_KEY = (function(): string
+	local v = (SETTINGS :: any).compare_key
+	if v == nil then
+		return "U"
+	elseif type(v) == "string" and #v <= 16 then
+		return string.upper(v)
+	end
+	log("setting compare_key should be a key name in quotes: using U")
+	return "U"
+end)()
 
 local function number(v: any): string
 	if type(v) ~= "number" then
@@ -142,15 +170,21 @@ local function log_list(head: string, parts: { string })
 end
 
 -- The values to hold, in setting order.
-type Var = { name: string, hash: number, value: number, filter: string }
+-- strength: how much of the game's value to keep (0 = the neutral value).
+type Var = { name: string, hash: number, value: number, filter: string, strength: number }
 local wanted: { Var } = {}
 local on_names: { string } = {}
 local off_count: { [string]: number } = {}
+local strength_of: { [string]: number } = {}
+local partial = false -- a filter at part strength: followed every FOLLOW_S
 for _, f in FILTERS do
-	if setting(f.setting, f.default) then
+	local keep = setting(f.setting, f.default)
+	if keep < 1 then
 		off_count[f.setting] = #f.holds
+		strength_of[f.setting] = keep
+		partial = partial or keep > 0
 		for _, hold in f.holds do
-			table.insert(wanted, { name = hold.name, hash = vise.joaat(hold.name), value = hold.value, filter = f.setting })
+			table.insert(wanted, { name = hold.name, hash = vise.joaat(hold.name), value = hold.value, filter = f.setting, strength = keep })
 		end
 	else
 		table.insert(on_names, f.setting)
@@ -163,13 +197,15 @@ local stopped = false -- no timecycle natives in this VISE
 local since_set = 0
 local since_report = 0
 local reported = false -- the start report, at the first hold after the start
+local since_follow = 0
+local comparing = false -- the compare key: the game's own filters for now
 
 -- The game's own values that differ from the held ones, as "name value".
 local function differing(game: { [number]: number }): { string }
 	local parts = {}
 	for _, v in wanted do
 		local g = game[v.hash]
-		if held[v.hash] and g ~= nil and math.abs(g - v.value) >= 0.005 then
+		if held[v.hash] and v.strength == 0 and g ~= nil and math.abs(g - v.value) >= 0.005 then
 			table.insert(parts, short(v.name) .. " " .. number(g))
 		end
 	end
@@ -190,11 +226,16 @@ local function read_game(): { [number]: number }
 	return game
 end
 
--- Sets every wanted value; on the first pass, says what each setting did.
-local function hold_all(first: boolean)
+-- Sets every wanted value (only_partial: just the part-strength ones); on the
+-- first pass, says what each setting did.
+local function hold_all(first: boolean, only_partial: boolean?)
 	local game: { [number]: number } = {} -- only to tell a missing value
 	for _, v in wanted do
-		if first then
+		if only_partial and v.strength == 0 then
+			continue
+		end
+		local target = v.value
+		if first or v.strength > 0 then
 			local ok, g = call(GET, "u32->f32", v.hash)
 			if not ok then
 				stopped = true
@@ -202,8 +243,14 @@ local function hold_all(first: boolean)
 				return
 			end
 			game[v.hash] = g
+			if v.strength > 0 then
+				if type(g) ~= "number" or g ~= g then
+					continue -- the game has no such value: told below on the first pass
+				end
+				target = v.value + v.strength * (g - v.value)
+			end
 		end
-		local ok, set = call(SET, "u32,f32->b", v.hash, v.value)
+		local ok, set = call(SET, "u32,f32->b", v.hash, target)
 		if not ok then
 			stopped = true
 			log("this VISE has no timecycle overrides (" .. SET .. "): nothing to do")
@@ -230,7 +277,9 @@ local function hold_all(first: boolean)
 					got += 1
 				end
 			end
-			log(f.setting .. " off: " .. got .. " of " .. n .. " values held")
+			local keep = strength_of[f.setting]
+			local what = if keep > 0 then string.format("at %d%% of the game's", math.floor(keep * 100 + 0.5)) else "off"
+			log(f.setting .. " " .. what .. ": " .. got .. " of " .. n .. " values held")
 		end
 	end
 	for _, name in on_names do
@@ -250,8 +299,44 @@ local function report(head: string)
 	end
 end
 
+local function release_all()
+	for hash in held do
+		pcall(vise.native.call, CLEAR, "u32->b", hash)
+	end
+	held = {}
+end
+
+-- The compare key, pressed since the last tick. Not while a VISE menu has the keys.
+local function compare_pressed(): boolean
+	if COMPARE_KEY == "" or vise.input == nil or vise.input.just_pressed == nil then
+		return false
+	end
+	if vise.input.external_menu_open ~= nil then
+		local ok_m, open = pcall(vise.input.external_menu_open)
+		if ok_m and open then
+			return false
+		end
+	end
+	local ok, pressed = pcall(vise.input.just_pressed, COMPARE_KEY)
+	return ok and pressed == true
+end
+
 vise.on_tick(function(dt: number)
 	if stopped or not vise.native.available() then
+		return
+	end
+	if started and compare_pressed() then
+		comparing = not comparing
+		if comparing then
+			release_all()
+			log("compare: the game's own filters (press " .. COMPARE_KEY .. " again for yours)")
+		else
+			hold_all(false)
+			since_set, since_follow = 0, 0
+			log("compare: your settings again")
+		end
+	end
+	if comparing then
 		return
 	end
 	if not started then
@@ -266,13 +351,18 @@ vise.on_tick(function(dt: number)
 	end
 	since_set += dt
 	since_report += dt
+	since_follow += dt
 	if since_set >= REASSERT_S then
-		since_set = 0
+		since_set, since_follow = 0, 0
 		hold_all(false)
 		if not reported then
 			reported = true
 			report("the game had: ")
 		end
+	end
+	if partial and since_follow >= FOLLOW_S then
+		since_follow = 0
+		hold_all(false, true)
 	end
 	if since_report >= REPORT_S then
 		since_report = 0
@@ -286,8 +376,5 @@ vise.on_unload(function(reason: string)
 	if reason == "shutdown" then
 		return -- natives are unavailable, and the game is closing anyway
 	end
-	for hash in held do
-		pcall(vise.native.call, CLEAR, "u32->b", hash)
-	end
-	held = {}
+	release_all()
 end)

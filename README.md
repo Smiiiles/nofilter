@@ -20,7 +20,7 @@ edges and the top of the screen, and a warm yellow-green tint. No Filter holds
 those effects at their neutral values every frame, so you see the game's
 picture without them. It's a single Luau script for
 [VISE](https://github.com/letilav0/VISE), and each effect has its own
-true/false setting at the top of the file.
+setting at the top of the file: off, the game's, or anything in between.
 
 ## Install
 
@@ -38,7 +38,9 @@ value it held back to the game when it's removed.
 
 ## Settings
 
-At the top of `nofilter.luau`, one true/false per filter (`true` = off):
+At the top of `nofilter.luau`, one setting per filter. `true` takes it off,
+`false` leaves the game's, and a number from `0` to `1` keeps that much of the
+game's filter: `vignette = 0.5` keeps half the vignette.
 
 | Setting | Default | What it takes off |
 | :--- | :--- | :--- |
@@ -46,6 +48,10 @@ At the top of `nofilter.luau`, one true/false per filter (`true` = off):
 | `colour_filter` | `true` | the warm yellow-green tint: the colour temperature and its tint |
 | `film_grain` | `false` | film grain some screen effects add |
 | `lens_effects` | `false` | chromatic aberration and lens distortion some screen effects add |
+
+| Setting | Default | What it does |
+| :--- | :--- | :--- |
+| `compare_key` | `"U"` | a keyboard key that shows the game's own filters; press it again to have yours back. `""` for none |
 
 Change a value and save the file: VISE reloads the script at once and the
 change shows in the next frame.
@@ -56,7 +62,10 @@ The filters are timecycle values the game works out every frame: it takes them
 from the weather, then applies its timecycle modifiers on top. The script holds
 each one you switch off at its neutral value through
 `VISE::_SET_TIMECYCLE_VAR_OVERRIDE`, which writes it after the game's own
-modifiers, and gives it back when you switch it on again or remove the script.
+modifiers, and gives it back when you switch it on again or remove the script. A filter
+at part strength is held between the two: ten times a second the script reads
+the game's own value and holds that fraction of it, so it still follows the
+weather and the game's effects.
 
 In normal play the game's own effects (not the weather) switch on a dynamic
 screen gradient that darkens the top and the sides of the screen, and set the
@@ -68,8 +77,9 @@ temperature and its tint at 0.
 ## In `vise.log`
 
 Lines start with `nofilter: `. At the start there's one line per setting (off,
-or left to the game), and two seconds later the game's own values that differ
-from the ones held. Every five minutes it logs the game's own values again.
+at part strength, or left to the game), and two seconds later the game's own values that differ
+from the ones held. Every five minutes it logs the game's own values again. The compare key logs
+a line each time you press it.
 
 ## License
 
