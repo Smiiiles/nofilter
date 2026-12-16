@@ -22,6 +22,11 @@ picture without them. It's a single Luau script for
 [VISE](https://github.com/letilav0/VISE), and each effect has its own
 setting at the top of the file: off, the game's, or anything in between.
 
+<p align="center">
+  <img src=".github/compare.webp" width="820" alt="The same street with No Filter (top) and with the game's own filters (bottom)"><br>
+  <sub><b>Top:</b> with No Filter. <b>Bottom:</b> the game's own look, with the vignette and the yellow-green tint.</sub>
+</p>
+
 ## Install
 
 You need GTA VI **1.0.2.1** on PC and
