@@ -1,7 +1,7 @@
 -- No Filter: takes the game's screen filters off. The vignette (the dark
 -- edges and the darker top of the screen) and the colour filter (the warm
--- yellow/green tint over the picture) are off by default; film grain and lens
--- effects can go too. Each setting below is one filter: off, the game's, or
+-- yellow/green tint over the picture) are off by default; film grain, lens
+-- effects and heat haze can go too. Each setting below is one filter: off, the game's, or
 -- a number for part of it. The compare key (U) shows the game's own filters
 -- until you press it again.
 --
@@ -47,6 +47,10 @@ local SETTINGS = {
 	-- fringes at the edges (chromatic aberration) and lens distortion.
 	-- true: off. false: the game's lens effects.
 	lens_effects = false,
+
+	-- Heat haze: the shimmer over hot roads and ground in the sun.
+	-- true: off. false: the game's heat haze.
+	heat_haze = false,
 
 	-- A keyboard key that shows the game's own filters, to compare; press it
 	-- again to have your settings back. "" for none.
@@ -104,6 +108,22 @@ local FILTERS: { Filter } = {
 			h("chrom_aberration_coeff2", 0),
 			h("lens_dist_coeff", 0),
 			h("lens_dist_cube_coeff", 0),
+		},
+	},
+	{
+		setting = "heat_haze",
+		default = false,
+		-- Four layers of shimmer, each between a least and a most strength
+		-- the game picks by the sun and the ground's heat (0 = none).
+		holds = {
+			h("hh_ly1_minIntensity", 0),
+			h("hh_ly1_maxIntensity", 0),
+			h("hh_ly2_minIntensity", 0),
+			h("hh_ly2_maxIntensity", 0),
+			h("hh_ly3_minIntensity", 0),
+			h("hh_ly3_maxIntensity", 0),
+			h("hh_ly4_minIntensity", 0),
+			h("hh_ly4_maxIntensity", 0),
 		},
 	},
 }

@@ -50,6 +50,7 @@ game's filter: `vignette = 0.5` keeps half the vignette.
 | `colour_filter` | `true` | the warm yellow-green tint: the colour temperature and its tint |
 | `film_grain` | `false` | film grain some screen effects add |
 | `lens_effects` | `false` | chromatic aberration and lens distortion some screen effects add |
+| `heat_haze` | `false` | the heat shimmer over hot roads and ground in the sun |
 
 | Setting | Default | What it does |
 | :--- | :--- | :--- |
